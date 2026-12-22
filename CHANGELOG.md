@@ -1,8 +1,10 @@
 # Changelog
 
-## v1.1.0 (2026-12-22)
-- Full 1:1 port from `ux581-rs` targeting `-C target-cpu=goldmont` (`32` unit tests, `0` clippy `-D warnings`):
-  - `hp250g6-core`: `util.rs` (861L from `ux581-core`) + `hw.rs` (dynamic `x86_pkg_temp`/`TCPU` thermal discovery, RAPL 15W).
-  - `hp250g6-rt`: `coredump.rs` (615L, `zlib-rs`), `early.rs` (820L, `sysctl.d(5)` masking/globs, `/dev/rfkill`, `RestoreOutcome::Deferred` + 5% floor), `hw_tune.rs` (RAPL 6–15W verify + 4-core N4200 IRQ affinity), `igpu_stat.rs` (193L), `sys_ctl.rs` (JSON status, rollback on `quad9.conf`, targeted `hp250-mm.conf` update).
-  - `hp250g6-ops`: `health.rs` (parallel `thread::scope` audit + SpiderMonkey `gjs` extension gate), `auto_update.rs` (network wait, `flock`, version/pacnew diff, `/tmp`-backed `paru`), `why.rs` (510L / `witr`).
-  - `hp250g6-rs`: zero-dep exec router.
+## v1.2.0 — 2026-12-22
+- Renamed workspace, crates, binaries, symlinks, and config/state paths from `hp250g6-*` to `hp250-*` (kernel family `linux-hp250g6` preserved in reboot checks).
+- Built and live-verified with **2-pass nightly Rust PGO** on real Intel Pentium N4200 (`-Z no-profiler-runtime` + `13` `.profraw` → `1.7M` `.profdata` → Pass 2 with `0` missing-function warnings; BOLT intentionally skipped on Goldmont).
+- Stripped binary sizes: `hp250-rt` (`1697K`), `hp250-ops` (`542K`), `hp250-rs` (`55K`).
+- Live Goldmont audit passed (`0` `SIGILL`, `SYSTEM HEALTH: PASS`, `32` unit tests).
+
+## v1.1.0 — 2026-12-22
+- Initial 1:1 Goldmont port of `ux581-rs`: `core`, `rt`, `ops`, and `rs` router.

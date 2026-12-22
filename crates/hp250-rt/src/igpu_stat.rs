@@ -103,8 +103,8 @@ pub fn sample() -> String {
     let t = now_ms();
 
     let uid = unsafe { libc::getuid() };
-    let state_shm = format!("/dev/shm/hp250g6_igpu_{uid}.state");
-    let state_tmp = format!("/tmp/hp250g6_igpu_{uid}.state");
+    let state_shm = format!("/dev/shm/hp250_igpu_{uid}.state");
+    let state_tmp = format!("/tmp/hp250_igpu_{uid}.state");
 
     let (state_text, use_tmp) = match fs::read_to_string(&state_shm) {
         Ok(s) if !s.is_empty() => (Some(s), false),

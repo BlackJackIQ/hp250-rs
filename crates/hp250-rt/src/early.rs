@@ -3,11 +3,11 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-use hp250g6_core::util::write_atomic;
+use hp250_core::util::write_atomic;
 
-const STATE_BACKLIGHT_DIR: &str = "/var/lib/hp250g6-early/backlight";
+const STATE_BACKLIGHT_DIR: &str = "/var/lib/hp250-early/backlight";
 const SYSTEMD_BACKLIGHT_DIR: &str = "/var/lib/systemd/backlight";
-const RUN_BACKLIGHT_DIR: &str = "/run/hp250g6-early";
+const RUN_BACKLIGHT_DIR: &str = "/run/hp250-early";
 
 const SYSCTL_DIRS: &[&str] = &["/usr/lib/sysctl.d", "/run/sysctl.d", "/etc/sysctl.d"];
 
@@ -224,10 +224,10 @@ fn cmd_sysctl() -> i32 {
     let dirs: Vec<&Path> = SYSCTL_DIRS.iter().map(Path::new).collect();
     let (applied, skipped, errors) = apply_sysctl_in(&dirs, Path::new("/proc/sys"));
     for e in &errors {
-        eprintln!("hp250g6-early sysctl: {e}");
+        eprintln!("hp250-early sysctl: {e}");
     }
     println!(
-        "hp250g6-early sysctl: applied={applied} skipped_optional={skipped} errors={} ({:.2}ms)",
+        "hp250-early sysctl: applied={applied} skipped_optional={skipped} errors={} ({:.2}ms)",
         errors.len(),
         t0.elapsed().as_secs_f64() * 1000.0
     );
@@ -282,13 +282,13 @@ fn cmd_rfkill() -> i32 {
     match apply_rfkill_policy() {
         Ok(via) => {
             println!(
-                "hp250g6-early rfkill: bt=unblocked wlan=unblocked via={via} ({:.2}ms)",
+                "hp250-early rfkill: bt=unblocked wlan=unblocked via={via} ({:.2}ms)",
                 t0.elapsed().as_secs_f64() * 1000.0
             );
             0
         }
         Err(e) => {
-            eprintln!("hp250g6-early rfkill: {e}");
+            eprintln!("hp250-early rfkill: {e}");
             1
         }
     }
@@ -368,7 +368,7 @@ fn restore_spec_at(
     let Some(raw_val) = saved else {
         if !state_dir.exists() {
             eprintln!(
-                "hp250g6-early backlight restore {}: state dir {} unavailable",
+                "hp250-early backlight restore {}: state dir {} unavailable",
                 spec.state_key,
                 state_dir.display()
             );
@@ -384,7 +384,7 @@ fn restore_spec_at(
         return Ok(RestoreOutcome::AlreadyCurrent);
     }
     fs::write(sys.join("brightness"), format!("{target_val}\n"))
-        .map_err(|e| format!("hp250g6-early backlight restore {}: {e}", spec.state_key))?;
+        .map_err(|e| format!("hp250-early backlight restore {}: {e}", spec.state_key))?;
     Ok(RestoreOutcome::Restored)
 }
 
@@ -397,7 +397,7 @@ fn restore_one_once(
 ) -> Result<bool, String> {
     if let Err(e) = fs::create_dir_all(run_dir) {
         eprintln!(
-            "hp250g6-early backlight restore-one {}: mkdir {} failed ({e}); continuing without stamp",
+            "hp250-early backlight restore-one {}: mkdir {} failed ({e}); continuing without stamp",
             spec.state_key,
             run_dir.display()
         );
@@ -410,7 +410,7 @@ fn restore_one_once(
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
         Err(e) => {
             eprintln!(
-                "hp250g6-early backlight restore-one {}: stamp {} failed ({e}); continuing",
+                "hp250-early backlight restore-one {}: stamp {} failed ({e}); continuing",
                 spec.state_key,
                 stamp.display()
             );
@@ -450,7 +450,7 @@ fn cmd_backlight_restore(state_dir: &Path, legacy_dir: &Path) -> i32 {
         }
     }
     println!(
-        "hp250g6-early backlight restore: restored={restored} errors={errors} ({:.2}ms)",
+        "hp250-early backlight restore: restored={restored} errors={errors} ({:.2}ms)",
         t0.elapsed().as_secs_f64() * 1000.0
     );
     if errors == 0 { 0 } else { 1 }
@@ -484,14 +484,14 @@ fn save_spec_at(spec: &BacklightSpec, sys: &Path, state_dir: &Path) -> Result<bo
     }
     let dst = state_dir.join(spec.state_key);
     write_atomic(&dst, format!("{cur}\n").as_bytes(), Some(0o644))
-        .map_err(|e| format!("hp250g6-early backlight save {}: {e}", spec.state_key))?;
+        .map_err(|e| format!("hp250-early backlight save {}: {e}", spec.state_key))?;
     Ok(true)
 }
 
 fn cmd_backlight_save(state_dir: &Path) -> i32 {
     let t0 = Instant::now();
     if let Err(e) = fs::create_dir_all(state_dir) {
-        eprintln!("hp250g6-early backlight save mkdir: {e}");
+        eprintln!("hp250-early backlight save mkdir: {e}");
         return 1;
     }
     let mut saved = 0usize;
@@ -507,14 +507,14 @@ fn cmd_backlight_save(state_dir: &Path) -> i32 {
         }
     }
     println!(
-        "hp250g6-early backlight save: saved={saved} errors={errors} ({:.2}ms)",
+        "hp250-early backlight save: saved={saved} errors={errors} ({:.2}ms)",
         t0.elapsed().as_secs_f64() * 1000.0
     );
     if errors == 0 { 0 } else { 1 }
 }
 
 fn cmd_status() -> i32 {
-    println!("=== hp250g6-early status ===");
+    println!("=== hp250-early status ===");
     for spec in BACKLIGHTS {
         let sys = Path::new(spec.sysfs_dir);
         let cur = fs::read_to_string(sys.join("brightness"))
@@ -553,7 +553,7 @@ pub fn run(args: &[String]) -> i32 {
             let r2 = cmd_rfkill();
             let r3 = cmd_backlight_restore(state_dir, legacy_dir);
             println!(
-                "hp250g6-early boot complete in {:.2}ms (rc={},{},{})",
+                "hp250-early boot complete in {:.2}ms (rc={},{},{})",
                 t0.elapsed().as_secs_f64() * 1000.0,
                 r1,
                 r2,
@@ -566,7 +566,7 @@ pub fn run(args: &[String]) -> i32 {
             let r1 = cmd_rfkill();
             let r2 = cmd_backlight_restore(state_dir, legacy_dir);
             println!(
-                "hp250g6-early hw-boot complete in {:.2}ms (rc={},{})",
+                "hp250-early hw-boot complete in {:.2}ms (rc={},{})",
                 t0.elapsed().as_secs_f64() * 1000.0,
                 r1,
                 r2
@@ -581,23 +581,23 @@ pub fn run(args: &[String]) -> i32 {
             Some("restore-one") => match args.get(2) {
                 Some(name) => cmd_backlight_restore_one(name, state_dir, legacy_dir, run_dir),
                 None => {
-                    eprintln!("Usage: hp250g6-early backlight restore-one <name>");
+                    eprintln!("Usage: hp250-early backlight restore-one <name>");
                     2
                 }
             },
             Some("save") => cmd_backlight_save(state_dir),
             _ => {
-                eprintln!("Usage: hp250g6-early backlight {{restore|restore-one <name>|save}}");
+                eprintln!("Usage: hp250-early backlight {{restore|restore-one <name>|save}}");
                 2
             }
         },
         "status" => cmd_status(),
         "-h" | "--help" => {
-            println!("Usage: hp250g6-early {{boot|hw-boot|shutdown|sysctl|rfkill|backlight {{restore|restore-one <name>|save}}|status}}");
+            println!("Usage: hp250-early {{boot|hw-boot|shutdown|sysctl|rfkill|backlight {{restore|restore-one <name>|save}}|status}}");
             0
         }
         other => {
-            eprintln!("hp250g6-early: unknown subcommand '{other}'");
+            eprintln!("hp250-early: unknown subcommand '{other}'");
             2
         }
     }

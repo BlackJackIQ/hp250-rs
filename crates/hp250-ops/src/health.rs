@@ -1,5 +1,5 @@
-use hp250g6_core::hw::{BACKLIGHT_DEV, RAPL_PKG_DIR, read_cpu_temp};
-use hp250g6_core::util::{home_dir, run_out_with_status, which};
+use hp250_core::hw::{BACKLIGHT_DEV, RAPL_PKG_DIR, read_cpu_temp};
+use hp250_core::util::{home_dir, run_out_with_status, which};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -39,6 +39,7 @@ fn read_trim(path: &str) -> String {
 fn strip_bootctl_vendor_tag(tok: &str) -> &str {
     tok.strip_suffix("-arch")
         .or_else(|| tok.strip_suffix("-hp250g6"))
+        .or_else(|| tok.strip_suffix("-hp250"))
         .unwrap_or(tok)
 }
 
@@ -223,7 +224,7 @@ fn audit_systemd_overrides() -> (Vec<String>, Vec<String>, Vec<String>) {
             continue;
         }
         if meta.file_type().is_file()
-            && !name.starts_with("hp250g6-")
+            && !name.starts_with("hp250-")
             && (name.ends_with(".service")
                 || name.ends_with(".target")
                 || name.ends_with(".socket")
@@ -293,10 +294,10 @@ pub fn audit_sysctl_missing() -> Vec<String> {
 pub fn audit_coredump_consistency(kcfg: &str) -> String {
     let has_k = kcfg.lines().any(|l| l == "CONFIG_COREDUMP=y");
     let core_pat = read_trim("/proc/sys/kernel/core_pattern");
-    let rust_handler = core_pat.starts_with("|/usr/local/bin/hp250g6-coredump")
-        && Path::new("/usr/local/bin/hp250g6-coredump").exists();
+    let rust_handler = core_pat.starts_with("|/usr/local/bin/hp250-coredump")
+        && Path::new("/usr/local/bin/hp250-coredump").exists();
     if has_k && rust_handler {
-        return "OK (CONFIG_COREDUMP=y, hp250g6-coredump Rust <=64M, pipe active)".into();
+        return "OK (CONFIG_COREDUMP=y, hp250-coredump Rust <=64M, pipe active)".into();
     }
     if has_k && !rust_handler {
         return format!("WARN mismatch (CONFIG_COREDUMP=y, core_pattern={core_pat})");
@@ -447,7 +448,7 @@ fn run_system() -> i32 {
                     "-n",
                     "sh",
                     "-c",
-                    "ls -lh /boot/vmlinuz-linux-hp250g6-2xz15es /boot/EFI/BOOT/BOOTX64.EFI /boot/EFI/systemd/systemd-bootx64.efi 2>&1",
+                    "ls -lh /boot/vmlinuz-linux-hp250g6* /boot/EFI/BOOT/BOOTX64.EFI /boot/EFI/systemd/systemd-bootx64.efi 2>&1",
                 ],
             );
             let bctl = cmd_out("sudo", &["-n", "bootctl", "--no-variables", "status"]);
@@ -520,8 +521,12 @@ fn run_system() -> i32 {
     let sdboot_upd = sdboot_upd.trim();
     let esp_ok = boot_blk.0.contains("BOOTX64.EFI")
         && boot_blk.0.contains("systemd-bootx64.efi")
-        && boot_blk.0.contains("vmlinuz-linux-hp250g6-2xz15es");
+        && boot_blk.0.contains("vmlinuz-linux-hp250g6");
 
+    let dmi_model = read_trim("/sys/class/dmi/id/product_name");
+    let dmi_sku = read_trim("/sys/class/dmi/id/product_sku");
+    let dmi_board = read_trim("/sys/class/dmi/id/board_name");
+    println!("DMI: {dmi_model} | SKU: {dmi_sku} | Board: {dmi_board}");
     println!("{} | tainted={tainted}", cmd_out("uname", &["-r"]).trim());
     println!("{cmdline}");
     if !boot_blk.0.trim().is_empty() {
@@ -552,7 +557,7 @@ fn run_system() -> i32 {
     let fmt_opt = |v: Option<usize>| v.map(|n| n.to_string()).unwrap_or_else(|| "?".into());
     println!("failed sys: {}, user: {}", fmt_opt(fail_sys), fmt_opt(fail_usr));
 
-    println!("=== CPU (N4200), RAPL, BACKLIGHT & HP250G6 SERVICES ===");
+    println!("=== CPU (N4200), RAPL, BACKLIGHT & HP250 SERVICES ===");
     let pl1_uw = read_trim(&format!("{RAPL_PKG_DIR}/constraint_0_power_limit_uw"));
     let pl2_uw = read_trim(&format!("{RAPL_PKG_DIR}/constraint_1_power_limit_uw"));
     let rapl_ok = pl1_uw.parse::<u64>().is_ok_and(|v| v <= 15_100_000)
@@ -569,11 +574,11 @@ fn run_system() -> i32 {
         mce.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
     );
     println!(
-        "hp250g6-early: sysctl={} hw={} bl-save={} | hw-tune={}",
-        cmd_out("systemctl", &["is-enabled", "hp250g6-early-sysctl.service"]).trim(),
-        cmd_out("systemctl", &["is-enabled", "hp250g6-early-hw.service"]).trim(),
-        cmd_out("systemctl", &["is-enabled", "hp250g6-backlight-save.service"]).trim(),
-        cmd_out("systemctl", &["is-enabled", "hp250g6-hw-tune.service"]).trim(),
+        "hp250-early: sysctl={} hw={} bl-save={} | hw-tune={}",
+        cmd_out("systemctl", &["is-enabled", "hp250-early-sysctl.service"]).trim(),
+        cmd_out("systemctl", &["is-enabled", "hp250-early-hw.service"]).trim(),
+        cmd_out("systemctl", &["is-enabled", "hp250-backlight-save.service"]).trim(),
+        cmd_out("systemctl", &["is-enabled", "hp250-hw-tune.service"]).trim(),
     );
     println!(
         "HFT: timer_mig={} | mTHP128=[{}] | IRQs={}",
@@ -593,20 +598,20 @@ fn run_system() -> i32 {
         })
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "?".into());
-    let rs_sz = ["hp250g6-rt", "hp250g6-ops", "hp250g6-rs"]
+    let rs_sz = ["hp250-rt", "hp250-ops", "hp250-rs"]
         .iter()
         .filter_map(|name| {
             fs::metadata(Path::new("/usr/local/bin").join(name)).ok().map(|m| {
                 format!(
                     "{}={}K",
-                    name.trim_start_matches("hp250g6-"),
+                    name.trim_start_matches("hp250-"),
                     m.len() / 1024
                 )
             })
         })
         .collect::<Vec<_>>()
         .join(" ");
-    println!("iGPU gt_min_freq_mhz: {gt_min} | hp250g6-rs: {rs_sz}");
+    println!("iGPU gt_min_freq_mhz: {gt_min} | hp250-rs: {rs_sz}");
     let va_ok = if gfx_blk.0.is_empty() {
         println!("VA-API: vainfo not installed");
         true
@@ -808,11 +813,11 @@ pub fn run(args: &[String]) -> i32 {
             if r1 == 0 && r2 == 0 { 0 } else { 1 }
         }
         "-h" | "--help" => {
-            println!("Usage: hp250g6-health [all|full|system|extensions]");
+            println!("Usage: hp250-health [all|full|system|extensions]");
             0
         }
         other => {
-            eprintln!("hp250g6-health: unknown mode '{other}'");
+            eprintln!("hp250-health: unknown mode '{other}'");
             2
         }
     }
@@ -826,8 +831,10 @@ mod tests {
     fn parses_bootctl_and_mce() {
         let bctl = "  File: |-/boot//EFI/systemd/systemd-bootx64.efi (systemd-boot 262.3-1-arch)\n";
         assert_eq!(extract_bootctl_ver(bctl), Some("262.3-1".into()));
-        let prod = "  Product: systemd-boot 262.3-1-hp250g6\n";
+        let prod = "  Product: systemd-boot 262.3-1-hp250\n";
         assert_eq!(extract_bootctl_ver(prod), Some("262.3-1".into()));
+        let prod_old = "  Product: systemd-boot 262.3-1-hp250g6\n";
+        assert_eq!(extract_bootctl_ver(prod_old), Some("262.3-1".into()));
         assert_eq!(sum_mce_interrupts("MCE: 0 0 0 0 Machine check\n"), 0);
         assert_eq!(sum_mce_interrupts("MCE: 1 0 2 0 Machine check\n"), 3);
     }

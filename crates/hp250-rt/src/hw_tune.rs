@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 const RAPL_PATHS: &[&str] = &["/sys/class/powercap/intel-rapl:0"];
-const RULES_PATH: &str = "/etc/udev/rules.d/80-hp250g6-hw.rules";
+const RULES_PATH: &str = "/etc/udev/rules.d/80-hp250-hw.rules";
 
 fn write_and_verify_rapl_node(path: &Path, target_uw: u64) -> Result<(), String> {
     fs::write(path, format!("{target_uw}\n"))
@@ -82,13 +82,13 @@ fn read_configured_rapl() -> (u64, u64) {
         Ok(txt) => match parse_rapl_udev_rules(&txt) {
             Some(pair) => pair,
             None => {
-                eprintln!("hp250g6-hw-tune: WARN failed to parse PL1/PL2 from {RULES_PATH}; using fallback 15/15W");
+                eprintln!("hp250-hw-tune: WARN failed to parse PL1/PL2 from {RULES_PATH}; using fallback 15/15W");
                 (15, 15)
             }
         },
         Err(e) if e.kind() == io::ErrorKind::NotFound => (15, 15),
         Err(e) => {
-            eprintln!("hp250g6-hw-tune: WARN failed to read {RULES_PATH}: {e}; using fallback 15/15W");
+            eprintln!("hp250-hw-tune: WARN failed to read {RULES_PATH}: {e}; using fallback 15/15W");
             (15, 15)
         }
     }
@@ -149,7 +149,7 @@ pub fn apply_irq_affinity() -> Result<Vec<(u32, &'static str, u8)>, String> {
         let path = format!("/proc/irq/{irq}/smp_affinity_list");
         match fs::write(&path, format!("{cpu}\n")) {
             Ok(()) => applied.push((irq, label, cpu)),
-            Err(e) => eprintln!("hp250g6-hw-tune irq: skip IRQ {irq} ({label} -> CPU{cpu}): {e}"),
+            Err(e) => eprintln!("hp250-hw-tune irq: skip IRQ {irq} ({label} -> CPU{cpu}): {e}"),
         }
     }
     if n_targets > 0 && applied.is_empty() {
@@ -188,7 +188,7 @@ pub fn run(args: &[String]) -> i32 {
                 Some(s) => match s.parse::<u64>() {
                     Ok(v) => v,
                     Err(_) => {
-                        eprintln!("hp250g6-hw-tune rapl: invalid PL1 '{s}'");
+                        eprintln!("hp250-hw-tune rapl: invalid PL1 '{s}'");
                         return 2;
                     }
                 },
@@ -198,7 +198,7 @@ pub fn run(args: &[String]) -> i32 {
                 Some(s) => match s.parse::<u64>() {
                     Ok(v) => v,
                     Err(_) => {
-                        eprintln!("hp250g6-hw-tune rapl: invalid PL2 '{s}'");
+                        eprintln!("hp250-hw-tune rapl: invalid PL2 '{s}'");
                         return 2;
                     }
                 },
@@ -210,7 +210,7 @@ pub fn run(args: &[String]) -> i32 {
                     0
                 }
                 Err(e) => {
-                    eprintln!("hp250g6-hw-tune rapl: {e}");
+                    eprintln!("hp250-hw-tune rapl: {e}");
                     1
                 }
             }
@@ -221,7 +221,7 @@ pub fn run(args: &[String]) -> i32 {
                 0
             }
             Err(e) => {
-                eprintln!("hp250g6-hw-tune irq: {e}");
+                eprintln!("hp250-hw-tune irq: {e}");
                 1
             }
         },
@@ -231,18 +231,18 @@ pub fn run(args: &[String]) -> i32 {
             match apply_rapl(pl1, pl2) {
                 Ok((eff1, eff2)) => println!("RAPL applied: PL1={eff1}W PL2={eff2}W"),
                 Err(e) => {
-                    eprintln!("hp250g6-hw-tune rapl: {e}");
+                    eprintln!("hp250-hw-tune rapl: {e}");
                     rc = 1;
                 }
             }
             match apply_irq_affinity() {
                 Ok(rows) => print_irq_rows(&rows),
-                Err(e) => eprintln!("hp250g6-hw-tune irq: {e}"),
+                Err(e) => eprintln!("hp250-hw-tune irq: {e}"),
             }
             rc
         }
         _ => {
-            eprintln!("Usage: hp250g6-hw-tune {{status|rapl [pl1] [pl2]|irq|all}}");
+            eprintln!("Usage: hp250-hw-tune {{status|rapl [pl1] [pl2]|irq|all}}");
             2
         }
     }
@@ -253,14 +253,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_rapl_udev_rules_hp250g6() {
+    fn parses_rapl_udev_rules_hp250() {
         let rules = "ACTION==\"add|change\", ATTR{constraint_0_power_limit_uw}=\"15000000\", ATTR{constraint_1_power_limit_uw}=\"15000000\"\n";
         assert_eq!(parse_rapl_udev_rules(rules), Some((15, 15)));
         assert_eq!(parse_rapl_udev_rules("# comment only\n"), None);
     }
 
     #[test]
-    fn matches_hp250g6_irq_affinity_rules() {
+    fn matches_hp250_irq_affinity_rules() {
         let sample = "\
    1:          0          0         60          0  IO-APIC                 1-edge      i8042
   12:          0        188          0          0  IO-APIC                12-edge      i8042

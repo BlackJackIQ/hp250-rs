@@ -1,5 +1,5 @@
 use chrono::Local;
-use hp250g6_core::util::{flock_file, home_dir, run_out_timeout, which};
+use hp250_core::util::{flock_file, home_dir, run_out_timeout, which};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 const REBOOT_PKGS: &[&str] = &[
     "linux",
     "linux-headers",
+    "linux-hp250g6",
+    "linux-hp250g6-headers",
     "linux-hp250g6-2xz15es",
     "linux-hp250g6-2xz15es-headers",
     "intel-ucode",
@@ -151,25 +153,25 @@ pub fn run(args: &[String]) -> i32 {
                 i += 1;
             }
             "-h" | "--help" => {
-                println!("Usage: hp250g6-auto-update [--mode auto|check] [--aur 0|1] [--force] [--interactive]");
+                println!("Usage: hp250-auto-update [--mode auto|check] [--aur 0|1] [--force] [--interactive]");
                 return 0;
             }
             other => {
-                eprintln!("hp250g6-auto-update: unknown argument '{other}'");
+                eprintln!("hp250-auto-update: unknown argument '{other}'");
                 return 2;
             }
         }
     }
     if !matches!(mode.as_str(), "auto" | "check") {
-        eprintln!("hp250g6-auto-update: invalid --mode '{mode}' (expected auto|check)");
+        eprintln!("hp250-auto-update: invalid --mode '{mode}' (expected auto|check)");
         return 2;
     }
 
     let cache_dir = home_dir().join(".cache");
     let _ = fs::create_dir_all(&cache_dir);
-    let log_path = cache_dir.join("hp250g6-updater.log");
+    let log_path = cache_dir.join("hp250-updater.log");
     let log_str = log_path.to_string_lossy().into_owned();
-    let lock_path = cache_dir.join("hp250g6-updater.lock");
+    let lock_path = cache_dir.join("hp250-updater.lock");
 
     let Ok(_lock) = flock_file(&lock_path, true) else {
         emit(json!({ "status": "busy", "log": log_str }));
@@ -339,7 +341,8 @@ mod tests {
     }
 
     #[test]
-    fn detects_reboot_pkgs_for_hp250g6() {
+    fn detects_reboot_pkgs_for_hp250() {
+        assert!(pkg_needs_reboot("linux-hp250g6"));
         assert!(pkg_needs_reboot("linux-hp250g6-2xz15es"));
         assert!(pkg_needs_reboot("linux-firmware-intel"));
         assert!(!pkg_needs_reboot("zen-twilight-bin"));

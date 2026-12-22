@@ -6,10 +6,10 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use hp250g6_core::util::{flock_file, write_atomic};
+use hp250_core::util::{flock_file, write_atomic};
 
-const DEFAULT_STORE_DIR: &str = "/var/lib/hp250g6-coredump";
-const DEFAULT_LOCK_PATH: &str = "/run/hp250g6-coredump.lock";
+const DEFAULT_STORE_DIR: &str = "/var/lib/hp250-coredump";
+const DEFAULT_LOCK_PATH: &str = "/run/hp250-coredump.lock";
 const MAX_CORE_BYTES: u64 = 256 * 1024 * 1024; // 256 MiB raw cap per crash
 const MAX_DIR_BYTES: u64 = 64 * 1024 * 1024; // 64 MiB total compressed quota
 const KEEP_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB free-space floor
@@ -92,10 +92,10 @@ fn available_bytes(dir: &Path) -> Option<u64> {
 
 fn log_kmsg(line: &str) {
     if let Ok(mut f) = OpenOptions::new().write(true).open("/dev/kmsg") {
-        let msg = format!("<5>hp250g6-coredump: {line}\n");
+        let msg = format!("<5>hp250-coredump: {line}\n");
         let _ = f.write_all(msg.as_bytes());
     } else {
-        eprintln!("hp250g6-coredump: {line}");
+        eprintln!("hp250-coredump: {line}");
     }
 }
 
@@ -337,7 +337,7 @@ fn cmd_list(store_dir: &Path) -> i32 {
     let used = dir_usage_bytes(store_dir);
     if metas.is_empty() {
         println!(
-            "hp250g6-coredump: no dumps in {} (used: 0 B / {} MiB)",
+            "hp250-coredump: no dumps in {} (used: 0 B / {} MiB)",
             store_dir.display(),
             MAX_DIR_BYTES / (1024 * 1024)
         );
@@ -395,7 +395,7 @@ fn cmd_info(store_dir: &Path, query: &str) -> i32 {
             0
         }
         None => {
-            eprintln!("hp250g6-coredump: no dump matching '{query}'");
+            eprintln!("hp250-coredump: no dump matching '{query}'");
             1
         }
     }
@@ -403,13 +403,13 @@ fn cmd_info(store_dir: &Path, query: &str) -> i32 {
 
 fn cmd_clean(store_dir: &Path, lock_path: &Path) -> i32 {
     if !store_dir.exists() {
-        println!("hp250g6-coredump: nothing to clean");
+        println!("hp250-coredump: nothing to clean");
         return 0;
     }
     let _lock = match flock_file(lock_path, false) {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("hp250g6-coredump: lock failed: {e}");
+            eprintln!("hp250-coredump: lock failed: {e}");
             return 1;
         }
     };
@@ -429,7 +429,7 @@ fn cmd_clean(store_dir: &Path, lock_path: &Path) -> i32 {
         }
     }
     let _ = fsync_dir(store_dir);
-    println!("hp250g6-coredump: removed {removed} file(s) from {}", store_dir.display());
+    println!("hp250-coredump: removed {removed} file(s) from {}", store_dir.display());
     0
 }
 
@@ -438,11 +438,11 @@ fn cmd_status(store_dir: &Path) -> i32 {
         .unwrap_or_default()
         .trim()
         .to_string();
-    let active = pat.starts_with("|/usr/local/bin/hp250g6-coredump");
+    let active = pat.starts_with("|/usr/local/bin/hp250-coredump");
     let metas = load_metas(store_dir);
     let used = dir_usage_bytes(store_dir);
     println!(
-        "hp250g6-coredump: {} | core_pattern={} | dumps={} | used={:.2} MiB / {} MiB",
+        "hp250-coredump: {} | core_pattern={} | dumps={} | used={:.2} MiB / {} MiB",
         if active { "ACTIVE" } else { "INACTIVE" },
         pat,
         metas.len(),
@@ -454,10 +454,10 @@ fn cmd_status(store_dir: &Path) -> i32 {
 
 pub fn run(args: &[String]) -> i32 {
     let store_dir = PathBuf::from(
-        std::env::var("HP250G6_COREDUMP_DIR").unwrap_or_else(|_| DEFAULT_STORE_DIR.to_string()),
+        std::env::var("HP250_COREDUMP_DIR").unwrap_or_else(|_| DEFAULT_STORE_DIR.to_string()),
     );
     let lock_path = PathBuf::from(
-        std::env::var("HP250G6_COREDUMP_LOCK").unwrap_or_else(|_| DEFAULT_LOCK_PATH.to_string()),
+        std::env::var("HP250_COREDUMP_LOCK").unwrap_or_else(|_| DEFAULT_LOCK_PATH.to_string()),
     );
 
     match args.first().map(|s| s.as_str()).unwrap_or("list") {
@@ -527,11 +527,11 @@ pub fn run(args: &[String]) -> i32 {
         "clean" => cmd_clean(&store_dir, &lock_path),
         "status" => cmd_status(&store_dir),
         "-h" | "--help" => {
-            println!("Usage: hp250g6-coredump {{list|info [pid|latest]|clean|status|capture %P %u %g %s %t %c %h %e}}");
+            println!("Usage: hp250-coredump {{list|info [pid|latest]|clean|status|capture %P %u %g %s %t %c %h %e}}");
             0
         }
         other => {
-            eprintln!("hp250g6-coredump: unknown subcommand '{other}'");
+            eprintln!("hp250-coredump: unknown subcommand '{other}'");
             2
         }
     }
@@ -546,7 +546,7 @@ mod tests {
     fn sanitize_blocks_traversal() {
         assert_eq!(sanitize_comm("../../etc/passwd"), "etc_passwd");
         assert_eq!(sanitize_comm("///"), "unknown");
-        assert_eq!(sanitize_comm("hp250g6-ctx"), "hp250g6-ctx");
+        assert_eq!(sanitize_comm("hp250-ctx"), "hp250-ctx");
     }
 
     #[test]

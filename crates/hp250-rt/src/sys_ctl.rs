@@ -1,5 +1,5 @@
-use hp250g6_core::hw::{read_cpu_temp, read_load1, read_rfkill_states};
-use hp250g6_core::util::{
+use hp250_core::hw::{read_cpu_temp, read_load1, read_rfkill_states};
+use hp250_core::util::{
     read_text, read_text_or, run_out, run_out_success, run_out_with_status, write_atomic,
 };
 use regex::{Captures, NoExpand, Regex};
@@ -10,7 +10,7 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-const RAPL_UDEV: &str = "/etc/udev/rules.d/80-hp250g6-hw.rules";
+const RAPL_UDEV: &str = "/etc/udev/rules.d/80-hp250-hw.rules";
 const QUAD9_ON: &str = "/etc/systemd/resolved.conf.d/quad9.conf";
 const QUAD9_OFF: &str = "/etc/systemd/resolved.conf.d/quad9.conf.disabled";
 const MM_TMPF: &str = "/etc/tmpfiles.d/hp250-mm.conf";
@@ -207,7 +207,7 @@ fn cmd_set_turbo(val: &str) -> Result<i32, String> {
     let en = match parse_switch(val) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("hp250g6-sys-ctl: {e}");
+            eprintln!("hp250-sys-ctl: {e}");
             return Ok(2);
         }
     };
@@ -251,7 +251,7 @@ fn cmd_set_quad9(val: &str) -> Result<i32, String> {
     let en = match parse_switch(val) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("hp250g6-sys-ctl: {e}");
+            eprintln!("hp250-sys-ctl: {e}");
             return Ok(2);
         }
     };
@@ -314,7 +314,7 @@ fn cmd_set_paccache(val: &str) -> Result<i32, String> {
     let en = match parse_switch(val) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("hp250g6-sys-ctl: {e}");
+            eprintln!("hp250-sys-ctl: {e}");
             return Ok(2);
         }
     };
@@ -362,7 +362,7 @@ pub fn run(args: &[String]) -> i32 {
     match res {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("hp250g6-sys-ctl: {e}");
+            eprintln!("hp250-sys-ctl: {e}");
             1
         }
     }

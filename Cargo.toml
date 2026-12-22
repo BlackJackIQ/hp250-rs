@@ -1,19 +1,19 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/hp250g6-core",
-    "crates/hp250g6-rt",
-    "crates/hp250g6-ops",
-    "crates/hp250g6-rs",
+    "crates/hp250-core",
+    "crates/hp250-rt",
+    "crates/hp250-ops",
+    "crates/hp250-rs",
 ]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 rust-version = "1.100"
 
 [workspace.dependencies]
-hp250g6-core = { path = "crates/hp250g6-core" }
+hp250-core = { path = "crates/hp250-core" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 glob = "0.3"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

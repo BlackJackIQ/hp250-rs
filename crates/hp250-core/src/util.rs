@@ -476,8 +476,8 @@ fn notify_transient_impl(sync_key: &str, title: &str, body: &str, icon: &str, ti
             }
         })
         .collect();
-    let state_path = runtime_dir().join(format!("hp250g6-notify-{safe_key}.id"));
-    let lock_path = runtime_dir().join(format!("hp250g6-notify-{safe_key}.lock"));
+    let state_path = runtime_dir().join(format!("hp250-notify-{safe_key}.id"));
+    let lock_path = runtime_dir().join(format!("hp250-notify-{safe_key}.lock"));
 
     // Never mutate shared notification state without actually holding the lock
     let Ok(_lock) = flock_file_wait(&lock_path, Duration::from_secs(2)) else {
@@ -485,7 +485,7 @@ fn notify_transient_impl(sync_key: &str, title: &str, body: &str, icon: &str, ti
             "notify-send",
             &[
                 "-a",
-                "HP250G6",
+                "HP250",
                 "-e",
                 "-h",
                 "string:sound-name:message-new-instant",
@@ -508,7 +508,7 @@ fn notify_transient_impl(sync_key: &str, title: &str, body: &str, icon: &str, ti
         .and_then(|s| s.parse::<u32>().ok())
         .unwrap_or(0);
 
-    let mut args_vec: Vec<String> = vec!["-a".into(), "HP250G6".into(), "-e".into(), "-p".into()];
+    let mut args_vec: Vec<String> = vec!["-a".into(), "HP250".into(), "-e".into(), "-p".into()];
     if prev_id > 0 {
         args_vec.extend(["-r".into(), prev_id.to_string()]);
     }

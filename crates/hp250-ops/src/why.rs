@@ -268,7 +268,7 @@ fn find_all_pids() -> Vec<u32> {
         .ok()
         .map(|raw| {
             let s = String::from_utf8_lossy(&raw);
-            s.contains("hp250g6-why") || s.contains("witr") || (s.contains("hp250g6-ops") && s.contains("why"))
+            s.contains("hp250-why") || s.contains("witr") || (s.contains("hp250-ops") && s.contains("why"))
         })
         .unwrap_or(false);
     let mut pids = Vec::new();
@@ -369,14 +369,14 @@ pub fn run(args: &[String]) -> i32 {
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => {
-                println!("Usage: hp250g6-why [--json] {{<pid>|<name>|--port <port>}}");
+                println!("Usage: hp250-why [--json] {{<pid>|<name>|--port <port>}}");
                 return 0;
             }
             "--json" => json_mode = true,
             "-p" | "--port" => {
                 i += 1;
                 let Some(p) = args.get(i).and_then(|s| s.parse::<u16>().ok()) else {
-                    eprintln!("hp250g6-why: invalid --port");
+                    eprintln!("hp250-why: invalid --port");
                     return 2;
                 };
                 port_filter = Some(p);
@@ -384,7 +384,7 @@ pub fn run(args: &[String]) -> i32 {
             s if s.starts_with("--port=") || s.starts_with("-p=") => {
                 let raw = s.split_once('=').map(|(_, v)| v).unwrap_or("");
                 let Ok(p) = raw.parse::<u16>() else {
-                    eprintln!("hp250g6-why: invalid --port");
+                    eprintln!("hp250-why: invalid --port");
                     return 2;
                 };
                 port_filter = Some(p);
@@ -395,7 +395,7 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     if port_filter.is_none() && query.is_none() {
-        eprintln!("Usage: hp250g6-why [--json] {{<pid>|<name>|--port <port>}}");
+        eprintln!("Usage: hp250-why [--json] {{<pid>|<name>|--port <port>}}");
         return 2;
     }
 
@@ -444,7 +444,7 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     if targets.is_empty() {
-        eprintln!("hp250g6-why: no matching processes found");
+        eprintln!("hp250-why: no matching processes found");
         return 1;
     }
 

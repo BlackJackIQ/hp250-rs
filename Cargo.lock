@@ -144,8 +144,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
-name = "hp250g6-core"
-version = "1.1.0"
+name = "hp250-core"
+version = "1.2.0"
 dependencies = [
  "libc",
  "serde",
@@ -153,30 +153,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "hp250g6-ops"
-version = "1.1.0"
+name = "hp250-ops"
+version = "1.2.0"
 dependencies = [
  "chrono",
- "hp250g6-core",
+ "hp250-core",
  "libc",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "hp250g6-rs"
-version = "1.1.0"
+name = "hp250-rs"
+version = "1.2.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
-name = "hp250g6-rt"
-version = "1.1.0"
+name = "hp250-rt"
+version = "1.2.0"
 dependencies = [
  "flate2",
  "glob",
- "hp250g6-core",
+ "hp250-core",
  "libc",
  "regex",
  "serde",

@@ -1,0 +1,16 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  rust-goldmont:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: clippy
+      - name: Clippy (-D warnings)
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --locked --workspace
+      - name: Release build (target-cpu=goldmont)
+        run: cargo build --release --workspace

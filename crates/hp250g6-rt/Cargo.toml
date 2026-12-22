@@ -1,0 +1,17 @@
+[package]
+name = "hp250g6-rt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hp250g6-core.workspace = true
+flate2.workspace = true
+glob.workspace = true
+libc.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

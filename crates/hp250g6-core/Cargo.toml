@@ -1,0 +1,12 @@
+[package]
+name = "hp250g6-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libc.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

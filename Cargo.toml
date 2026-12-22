@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/hp250g6-core",
+    "crates/hp250g6-rt",
+    "crates/hp250g6-ops",
+    "crates/hp250g6-rs",
+]
+
+[workspace.package]
+version = "1.1.0"
+edition = "2024"
+rust-version = "1.100"
+
+[workspace.dependencies]
+hp250g6-core = { path = "crates/hp250g6-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+glob = "0.3"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+libc = "0.2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

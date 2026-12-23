@@ -1,10 +1,13 @@
 use chrono::Local;
-use hp250_core::util::{flock_file, home_dir, run_out_timeout, which};
+use hp250_core::util::{
+    CmdOutput, DEFAULT_MAX_CMD_BYTES, flock_file, home_dir, run_cmd_bounded, run_out_timeout, which,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::net::ToSocketAddrs;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -31,6 +34,24 @@ const PIPEWIRE_PKGS: &[&str] = &[
     "pipewire-alsa",
     "pipewire-audio",
     "wireplumber",
+];
+
+/// sudo arguments that move a pacman transaction into its own system unit, outside the
+/// gnome-shell cgroup: PID1 SIGKILLs everything left in user@.service on logout/reboot.
+/// pacman dies on SIGTERM, hence the no-op KillSignal: shutdown waits for it to finish.
+/// KillMode=mixed drops leftovers (e.g. gpg-agent) as soon as pacman itself exits.
+const PACMAN_UNIT_SUDO_ARGS: &[&str] = &[
+    "-n",
+    "systemd-run",
+    "--quiet",
+    "--collect",
+    "--wait",
+    "--pipe",
+    "--setenv=HOME=/root",
+    "--property=KillMode=mixed",
+    "--property=KillSignal=SIGCONT",
+    "--property=TimeoutStopSec=15min",
+    "--",
 ];
 
 fn emit(v: Value) {
@@ -68,14 +89,45 @@ fn parse_update_lines(out: &str) -> Vec<(String, String, String)> {
     res
 }
 
-fn parse_updates(prog: &str, args: &[&str]) -> Vec<(String, String, String)> {
-    if which(prog).is_none() {
-        return Vec::new();
+type Updates = Vec<(String, String, String)>;
+
+/// `nothing_rc` is the exit code the tool uses for "no updates":
+/// 2 for checkupdates (1 = fetch failed), 1 for `paru -Qua` (errors go to stderr).
+fn classify_updates(prog: &str, nothing_rc: i32, out: &CmdOutput) -> Result<Updates, String> {
+    let has_error = out.stderr.lines().any(|l| l.trim_start().starts_with("error:"));
+    if out.code == 0 || (out.code == nothing_rc && !has_error) {
+        return Ok(parse_update_lines(&out.stdout));
     }
-    let Some(out) = run_out_timeout(prog, args, 90) else {
-        return Vec::new();
-    };
-    parse_update_lines(&out)
+    let msg = out.stderr.trim();
+    Err(if msg.is_empty() {
+        format!("{prog} exited with code {}", out.code)
+    } else {
+        format!("{prog} exited with code {}: {msg}", out.code)
+    })
+}
+
+fn parse_updates(prog: &str, args: &[&str], nothing_rc: i32) -> Result<Updates, String> {
+    if which(prog).is_none() {
+        return Err(format!("{prog} not found"));
+    }
+    let out = run_cmd_bounded(prog, args, 90, DEFAULT_MAX_CMD_BYTES)?;
+    classify_updates(prog, nothing_rc, &out)
+}
+
+fn emit_check_error(log_path: &Path, log_str: &str, err: &str) {
+    if let Ok(mut lf) = OpenOptions::new().create(true).append(true).open(log_path) {
+        let ts = Local::now().format("%Y-%m-%d %H:%M:%S");
+        let _ = writeln!(lf, "\n=== Update check failed ({ts}) ===\n{err}");
+    }
+    emit(json!({
+        "status": "error",
+        "count": 0,
+        "packages": [],
+        "needs_reboot": false,
+        "pacnew": [],
+        "error": err,
+        "log": log_str,
+    }));
 }
 
 fn list_pacnew() -> BTreeSet<String> {
@@ -183,11 +235,21 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
 
-    let repo_up = parse_updates("checkupdates", &[]);
-    let aur_up = if aur && which("paru").is_some() {
-        parse_updates("paru", &["-Qua"])
+    let repo_up = match parse_updates("checkupdates", &[], 2) {
+        Ok(v) => v,
+        Err(e) => {
+            emit_check_error(&log_path, &log_str, &e);
+            return 0;
+        }
+    };
+    // An AUR outage must not hold back repo updates: it is reported after them.
+    let (aur_up, aur_err) = if aur && which("paru").is_some() {
+        match parse_updates("paru", &["-Qua"], 1) {
+            Ok(v) => (v, None),
+            Err(e) => (Vec::new(), Some(e)),
+        }
     } else {
-        Vec::new()
+        (Vec::new(), None)
     };
 
     let mut planned = Vec::new();
@@ -195,6 +257,10 @@ pub fn run(args: &[String]) -> i32 {
     planned.extend(aur_up.iter().cloned());
 
     if planned.is_empty() {
+        if let Some(e) = &aur_err {
+            emit_check_error(&log_path, &log_str, e);
+            return 0;
+        }
         emit(json!({
             "status": "up_to_date",
             "count": 0,
@@ -238,7 +304,8 @@ pub fn run(args: &[String]) -> i32 {
         let _ = writeln!(lf, "Planned AUR  ({}): {}\n", aur_up.len(), fmt_names(&aur_up));
 
         if !repo_up.is_empty() {
-            let pac_args = ["-n", "pacman", "-Syu", "--noconfirm"];
+            let mut pac_args = PACMAN_UNIT_SUDO_ARGS.to_vec();
+            pac_args.extend(["pacman", "-Syu", "--noconfirm"]);
             let _ = writeln!(lf, ">>> sudo {}", pac_args.join(" "));
             let rc = run_logged("sudo", &pac_args, &mut lf);
             if rc != 0 {
@@ -246,15 +313,26 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
         if !aur_up.is_empty() && errors.is_empty() {
-            let _ = writeln!(lf, "\n>>> paru -Sua --noconfirm --skipreview --removemake --cleanafter");
-            let rc = run_logged(
-                "paru",
-                &["-Sua", "--noconfirm", "--skipreview", "--removemake", "--cleanafter"],
-                &mut lf,
-            );
+            // paru runs `sudo <sudoflags> pacman ...`: builds stay in the session and may be
+            // interrupted, only the pacman transactions get their own unit.
+            let sudo_flags = PACMAN_UNIT_SUDO_ARGS.join(" ");
+            let paru_args = [
+                "-Sua",
+                "--noconfirm",
+                "--skipreview",
+                "--removemake",
+                "--cleanafter",
+                "--sudoflags",
+                &sudo_flags,
+            ];
+            let _ = writeln!(lf, "\n>>> paru {}", paru_args.join(" "));
+            let rc = run_logged("paru", &paru_args, &mut lf);
             if rc != 0 {
                 errors.push(format!("paru exited with code {rc}"));
             }
+        }
+        if let Some(e) = &aur_err {
+            let _ = writeln!(lf, "\nAUR check failed: {e}");
         }
         let _ = writeln!(lf, "\n=== Finished ({}) ===", Local::now().format("%H:%M:%S"));
     } else {
@@ -288,6 +366,10 @@ pub fn run(args: &[String]) -> i32 {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+    }
+
+    if let Some(e) = aur_err {
+        errors.push(e);
     }
 
     let needs_reboot = updated_names.iter().any(|p| pkg_needs_reboot(p));
@@ -338,6 +420,35 @@ mod tests {
                 "1.28t.2026.12.21-1".into()
             )]
         );
+    }
+
+    fn out(code: i32, stdout: &str, stderr: &str) -> CmdOutput {
+        CmdOutput { code, stdout: stdout.into(), stderr: stderr.into() }
+    }
+
+    #[test]
+    fn failed_check_is_not_reported_as_up_to_date() {
+        // checkupdates: 0 = list, 2 = nothing, 1 = fetch failed
+        let ok = out(0, "mesa 1-1 -> 2-1\n", "");
+        assert_eq!(classify_updates("checkupdates", 2, &ok).unwrap().len(), 1);
+        assert!(classify_updates("checkupdates", 2, &out(2, "", "")).unwrap().is_empty());
+        let err = classify_updates("checkupdates", 2, &out(1, "", "==> ERROR: Cannot fetch updates\n"));
+        assert!(err.unwrap_err().contains("Cannot fetch updates"));
+        // paru -Qua: 1 = nothing unless it printed an error
+        assert!(classify_updates("paru", 1, &out(1, "", "")).unwrap().is_empty());
+        assert!(classify_updates("paru", 1, &out(1, "", "warning: x not in AUR\n")).is_ok());
+        assert!(classify_updates("paru", 1, &out(1, "", "error: failed to query AUR\n")).is_err());
+        assert!(parse_updates("hp250-no-such-tool", &[], 2).is_err());
+    }
+
+    #[test]
+    fn pacman_runs_in_its_own_unit_and_survives_sigterm() {
+        for need in ["systemd-run", "--wait", "--property=KillMode=mixed", "--property=KillSignal=SIGCONT"] {
+            assert!(PACMAN_UNIT_SUDO_ARGS.contains(&need), "missing {need}");
+        }
+        assert_eq!(PACMAN_UNIT_SUDO_ARGS.last(), Some(&"--"));
+        // paru splits --sudoflags on whitespace
+        assert!(PACMAN_UNIT_SUDO_ARGS.iter().all(|a| !a.contains(char::is_whitespace)));
     }
 
     #[test]

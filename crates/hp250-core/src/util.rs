@@ -17,17 +17,17 @@ use std::time::{Duration, Instant};
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub const DEFAULT_MAX_CMD_BYTES: usize = 16 * 1024 * 1024;
 
-struct TempFileGuard {
+pub struct TempFileGuard {
     path: PathBuf,
     armed: bool,
 }
 
 impl TempFileGuard {
-    fn new(path: PathBuf) -> Self {
+    pub fn new(path: PathBuf) -> Self {
         Self { path, armed: true }
     }
 
-    fn disarm(&mut self) {
+    pub fn disarm(&mut self) {
         self.armed = false;
     }
 }

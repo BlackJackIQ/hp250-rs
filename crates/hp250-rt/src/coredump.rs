@@ -6,7 +6,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use hp250_core::util::{flock_file, write_atomic};
+use hp250_core::util::{TempFileGuard, flock_file, write_atomic};
 
 const DEFAULT_STORE_DIR: &str = "/var/lib/hp250-coredump";
 const DEFAULT_LOCK_PATH: &str = "/run/hp250-coredump.lock";
@@ -116,6 +116,22 @@ fn read_proc_meta(pid: u32) -> (String, String) {
     (exe, cmdline)
 }
 
+fn is_stale_tmp_name(name: &str) -> bool {
+    name.starts_with(".core.") && name.ends_with(".tmp")
+}
+
+/// Removes leftovers of interrupted captures. Must be called with the store lock held:
+/// a live capture owns the lock, so any `.core.*.tmp` seen here has no writer.
+fn remove_stale_tmp(store_dir: &Path) -> usize {
+    let Ok(rd) = fs::read_dir(store_dir) else {
+        return 0;
+    };
+    rd.flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(is_stale_tmp_name))
+        .filter(|e| fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
 fn enforce_quota(store_dir: &Path, max_bytes: u64, keep_stem: Option<&str>) -> io::Result<usize> {
     let mut entries: Vec<(u64, String, Vec<PathBuf>, u64)> = Vec::new();
     let mut map: std::collections::BTreeMap<String, (u64, Vec<PathBuf>, u64)> =
@@ -198,6 +214,8 @@ fn capture_from_reader<R: Read>(
     fs::create_dir_all(store_dir)?;
     let _ = fs::set_permissions(store_dir, fs::Permissions::from_mode(0o755));
     let _lock = flock_file(lock_path, false)?;
+    // SIGKILL/power loss skips TempFileGuard, so sweep before measuring free space.
+    remove_stale_tmp(store_dir);
 
     let safe_comm = sanitize_comm(&comm_raw);
     let stem = format!("core.{ts}.{pid}.{safe_comm}");
@@ -238,6 +256,7 @@ fn capture_from_reader<R: Read>(
             .create_new(true)
             .mode(0o640)
             .open(&tmp_path)?;
+        let mut tmp_guard = TempFileGuard::new(tmp_path.clone());
 
         let mut enc = GzEncoder::new(tmp_file, Compression::fast());
         let mut buf = vec![0u8; IO_CHUNK];
@@ -264,10 +283,8 @@ fn capture_from_reader<R: Read>(
         let comp_sz = f.metadata()?.len();
         f.sync_all()?;
         drop(f);
-        if let Err(e) = fs::rename(&tmp_path, &core_path) {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(e);
-        }
+        fs::rename(&tmp_path, &core_path)?;
+        tmp_guard.disarm();
         let _ = fsync_dir(store_dir);
         (written, comp_sz, trunc, Some(core_name))
     };
@@ -337,8 +354,9 @@ fn cmd_list(store_dir: &Path) -> i32 {
     let used = dir_usage_bytes(store_dir);
     if metas.is_empty() {
         println!(
-            "hp250-coredump: no dumps in {} (used: 0 B / {} MiB)",
+            "hp250-coredump: no dumps in {} (used: {:.2} MiB / {} MiB)",
             store_dir.display(),
+            used as f64 / (1024.0 * 1024.0),
             MAX_DIR_BYTES / (1024 * 1024)
         );
         return 0;
@@ -413,7 +431,7 @@ fn cmd_clean(store_dir: &Path, lock_path: &Path) -> i32 {
             return 1;
         }
     };
-    let mut removed = 0usize;
+    let mut removed = remove_stale_tmp(store_dir);
     let Ok(rd) = fs::read_dir(store_dir) else {
         return 1;
     };
@@ -611,5 +629,79 @@ mod tests {
         // 3) Clean removes all dumps
         assert_eq!(cmd_clean(&store, &lock), 0);
         assert!(load_metas(&store).is_empty());
+    }
+
+    struct FailingReader(usize);
+
+    impl Read for FailingReader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.0 == 0 {
+                return Err(io::Error::other("simulated read failure"));
+            }
+            self.0 -= 1;
+            buf.fill(b'A');
+            Ok(buf.len())
+        }
+    }
+
+    fn capture_demo<R: Read>(store: &Path, lock: &Path, reader: R) -> io::Result<CoreMeta> {
+        capture_from_reader(
+            store,
+            lock,
+            reader,
+            303,
+            1000,
+            1000,
+            11,
+            1_700_000_003,
+            "18446744073709551615".into(),
+            "hp250".into(),
+            "demo".into(),
+            String::new(),
+            String::new(),
+            1024 * 1024,
+            1024 * 1024,
+            0,
+        )
+    }
+
+    fn file_names(store: &Path) -> Vec<String> {
+        let mut v: Vec<String> = fs::read_dir(store)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn interrupted_capture_leaves_no_tmp_and_stale_tmp_is_swept() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("dumps");
+        let lock = tmp.path().join("cd.lock");
+
+        // 1) Error in the middle of a capture removes its own temp file
+        assert!(capture_demo(&store, &lock, FailingReader(3)).is_err());
+        assert!(file_names(&store).is_empty());
+
+        // 2) Leftover of a killed handler is swept by the next capture
+        let stale = store.join(".core.1700000001.4243.demo.339369.tmp");
+        fs::write(&stale, b"partial").unwrap();
+        fs::write(store.join("notes.txt"), b"keep").unwrap();
+        capture_demo(&store, &lock, Cursor::new(vec![b'A'; 4096])).unwrap();
+        assert_eq!(
+            file_names(&store),
+            [
+                "core.1700000003.303.demo.core.gz",
+                "core.1700000003.303.demo.json",
+                "notes.txt"
+            ]
+        );
+
+        // 3) ... and by an explicit clean; foreign files stay
+        fs::write(&stale, b"partial").unwrap();
+        assert_eq!(cmd_clean(&store, &lock), 0);
+        assert_eq!(file_names(&store), ["notes.txt"]);
     }
 }

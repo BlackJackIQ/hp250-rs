@@ -1,8 +1,14 @@
+[![hp250-rs: system tools compiled for one exact processor](.github/cover.webp)](https://blackjackiq.github.io)
+
 # hp250-rs
+
+A handful of small programs that look after an HP 250 G6: they set the hardware up early in the boot, record crashes, check the health of the system, and install updates in the background. They are compiled for its Pentium N4200 and trained on that machine.
 
 [![CI](https://github.com/BlackJackIQ/hp250-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/BlackJackIQ/hp250-rs/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/BlackJackIQ/hp250-rs)](https://github.com/BlackJackIQ/hp250-rs/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+## Technical overview
 
 Native Rust multicall system runtime, early-boot loader, coredump handler, and parallel diagnostics workspace for **HP 250 G6 (`2XZ15ES` / board `832E`, Insyde BIOS `F.72`, Intel Pentium N4200 Apollo Lake, Arch Linux + GNOME Shell 51)**.
 

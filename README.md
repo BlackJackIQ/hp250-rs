@@ -6,7 +6,7 @@
 
 Native Rust multicall system runtime, early-boot loader, coredump handler, and parallel diagnostics workspace for **HP 250 G6 (`2XZ15ES` / board `832E`, Insyde BIOS `F.72`, Intel Pentium N4200 Apollo Lake, Arch Linux + GNOME Shell 51)**.
 
-Built strictly for **`-C target-cpu=goldmont`** (x86-64-v2, **no AVX/AVX2**; LLVM BOLT intentionally omitted on Goldmont) using **2-pass nightly Rust PGO** (`-Z no-profiler-runtime` + live N4200 `.profraw` collection → `llvm-profdata merge` → optimized Pass 2, Fat LTO, `codegen-units=1`, `panic=abort`, `32` workspace unit tests, `0` Clippy warnings). Direct port of [`BlackJackIQ/ux581-rs`](https://github.com/BlackJackIQ/ux581-rs). See [CHANGELOG.md](CHANGELOG.md).
+Built strictly for **`-C target-cpu=goldmont`** (x86-64-v2, **no AVX/AVX2**; LLVM BOLT intentionally omitted on Goldmont) using **2-pass nightly Rust PGO** (`-Z no-profiler-runtime` + live N4200 `.profraw` collection → `llvm-profdata merge` → optimized Pass 2, Fat LTO, `codegen-units=1`, `panic=abort`, `32` workspace unit tests, `0` Clippy warnings). Direct port of `ux581-rs`. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Workspace Crates
 
@@ -35,7 +35,6 @@ RAPL `15W` limits, thermal zone selection, and `hp250-early` sysctl/rfkill/backl
 - [`BlackJackIQ/hp250-linux-stack`](https://github.com/BlackJackIQ/hp250-linux-stack) — Installer, `linux-hp250g6-2xz15es` kernel builder, 2-pass PGO `systemd 262.3-3.10`, and live `etc-configs/`.
 - [`BlackJackIQ/hp250-efi`](https://github.com/BlackJackIQ/hp250-efi) — Minimal `10.5 KiB` zero-dependency `no_std` Rust UEFI bootloader.
 - [`BlackJackIQ/hp250-gnome-shell-51`](https://github.com/BlackJackIQ/hp250-gnome-shell-51) — Four single-screen GNOME Shell 51 ESM extensions.
-- [`BlackJackIQ/ux581-rs`](https://github.com/BlackJackIQ/ux581-rs) — Upstream ASUS UX581GV Rust runtime.
 
 ## License
 
